@@ -9,6 +9,8 @@ import {
 } from './db-service.js';
 import { formatNoteForReply } from './utils.js';
 
+// Gli orari dei cron sono interpretati nel fuso Europe/Rome (gestisce ora legale/solare),
+// indipendentemente dal fuso del container.
 export function startScheduler(getBot) {
 
     /*
@@ -56,7 +58,7 @@ export function startScheduler(getBot) {
         } catch (error) {
             console.error('ERRORE nello Schedulatore (Tempo):', error);
         }
-    });
+    }, { timezone: 'Europe/Rome' });
 
     /*
      * Riepilogo Quotidiano Note Scadute (Ogni giorno alle 09:00)
@@ -101,5 +103,5 @@ export function startScheduler(getBot) {
         } catch (error) {
             console.error('ERRORE nello Schedulatore (Riepilogo Scaduti):', error);
         }
-    });
+    }, { timezone: 'Europe/Rome' });
 }

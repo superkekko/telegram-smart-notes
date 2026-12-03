@@ -5,6 +5,9 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      # Fuso orario del container (log e conversioni di date coerenti con Europe/Rome)
+      - TZ=Europe/Rome
     ports:
       - "${WEB_PORT:-3000}:3000"
     volumes:
