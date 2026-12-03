@@ -3,7 +3,7 @@ import { open } from 'sqlite';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
-import { formatIsoNow, calculateNextOccurrence, deleteLocalFile } from './utils.js';
+import { formatIsoNow, calculateNextDeadline, deleteLocalFile } from './utils.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -36,6 +36,12 @@ export async function initializeDb() {
                 createdAt TEXT NOT NULL
             );
         `);
+
+        // Migrazione: data di fine ricorrenza (DB creati prima di questa colonna)
+        const cols = await db.all(`PRAGMA table_info(notes)`);
+        if (!cols.some(c => c.name === 'recurrenceEnd')) {
+            await db.exec(`ALTER TABLE notes ADD COLUMN recurrenceEnd TEXT`);
+        }
 
         // 2. Tabella Codici di Autenticazione Web
         await db.exec(`
@@ -81,13 +87,14 @@ export async function saveNote(chatId, classification, fileData = {}) {
     const now = formatIsoNow();
 
     const result = await db.run(
-        `INSERT INTO notes (chatId, task, deadline, status, recurrence, fileId, localPath, createdAt) 
-         VALUES (?, ?, ?, 'active', ?, ?, ?, ?)`,
+        `INSERT INTO notes (chatId, task, deadline, status, recurrence, recurrenceEnd, fileId, localPath, createdAt) 
+         VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?)`,
         [
             String(chatId),
             classification.task,
             classification.deadline || null,
             classification.recurrence || null,
+            classification.recurrence ? (classification.recurrenceEnd || null) : null,
             fileData.fileId || null,
             fileData.localPath || null,
             now
@@ -113,30 +120,43 @@ export async function getNoteById(id, chatId) {
     );
 }
 
+/*
+ * Completa una nota. Ritorna false se non trovata/non modificata, altrimenti
+ * { recurring, ended, nextDeadline }:
+ *  - nota semplice            -> recurring=false
+ *  - ricorrente               -> recurring=true, nextDeadline = prossima scadenza futura
+ *  - ricorrente a fine serie  -> recurring=true, ended=true (la nota viene completata)
+ */
 export async function completeNote(id, chatId) {
     if (!db) await initializeDb();
     const note = await getNoteById(id, chatId);
     if (!note) return false;
 
     if (note.recurrence) {
-        // Se è ricorrente, calcola la prossima data e reimposta lo stato su 'active'
-        const nextDeadline = calculateNextOccurrence(note.deadline || formatIsoNow(), note.recurrence);
-        const result = await db.run(
-            `UPDATE notes SET deadline = ?, status = 'active' WHERE id = ? AND chatId = ?`,
-            [nextDeadline, id, String(chatId)]
+        const nextDeadline = calculateNextDeadline(
+            note.deadline || formatIsoNow(),
+            note.recurrence,
+            note.recurrenceEnd
         );
-        return result.changes > 0;
-    } else {
-        // Altrimenti la marca semplicemente come completata ed elimina il file locale se presente
-        if (note.localPath) {
-            deleteLocalFile(note.localPath);
+
+        if (nextDeadline) {
+            const result = await db.run(
+                `UPDATE notes SET deadline = ?, status = 'active' WHERE id = ? AND chatId = ?`,
+                [nextDeadline, id, String(chatId)]
+            );
+            return result.changes > 0 ? { recurring: true, ended: false, nextDeadline } : false;
         }
-        const result = await db.run(
-            `UPDATE notes SET status = 'completed', localPath = NULL WHERE id = ? AND chatId = ?`,
-            [id, String(chatId)]
-        );
-        return result.changes > 0;
+        // Data di fine superata: la serie e' conclusa, si chiude come una nota normale
     }
+
+    if (note.localPath) {
+        deleteLocalFile(note.localPath);
+    }
+    const result = await db.run(
+        `UPDATE notes SET status = 'completed', localPath = NULL WHERE id = ? AND chatId = ?`,
+        [id, String(chatId)]
+    );
+    return result.changes > 0 ? { recurring: !!note.recurrence, ended: !!note.recurrence, nextDeadline: null } : false;
 }
 
 export async function deleteNote(id, chatId) {

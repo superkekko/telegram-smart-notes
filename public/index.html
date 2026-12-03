@@ -154,7 +154,7 @@
                         deadlineHtml = `
                             <div class="flex items-center gap-1 mt-2 text-xs font-bold ${isExpired ? 'text-rose-500 animate-pulse' : 'text-slate-400'}">
                                 <i data-lucide="calendar" class="w-3.5 h-3.5"></i>
-                                <span>${formattedDate} ${task.recurrence ? `• Ricorrente (${task.recurrence})` : ''}</span>
+                                <span>${formattedDate} ${task.recurrence ? `• Ricorrente (${task.recurrence})${task.recurrenceEnd ? ` fino al ${task.recurrenceEnd.slice(8,10)}/${task.recurrenceEnd.slice(5,7)}/${task.recurrenceEnd.slice(0,4)}` : ''}` : ''}</span>
                             </div>`;
                     }
 

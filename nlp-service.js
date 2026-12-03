@@ -22,6 +22,10 @@ const classificationSchema = {
             type: "STRING", 
             enum: ["daily", "weekly", "monthly", "yearly", null],
             description: "Frequenza dell'attività se ripetitiva (es. ogni giorno, ogni settimana)." 
+        },
+        recurrenceEnd: {
+            type: "STRING",
+            description: "Data di fine della ricorrenza nel formato YYYY-MM-DD (ultimo giorno incluso). Solo se l'utente indica un termine (es. 'fino al 31 gennaio', 'per 2 settimane', 'fino a Pasqua'). Altrimenti lascia vuoto."
         }
     },
     required: ["task"]
@@ -38,7 +42,8 @@ export async function classifyInput(text) {
 	    Regole di estrazione:
 	    1. Estrai l'azione o il compito principale in 'task'.
 	    2. La 'deadline' deve essere nel formato: YYYY-MM-DD HH:MM:SS. Se non c'è una scadenza esplicita, lasciala vuota. Se viene indicata solo una data (es. "domani"), imposta le 09:00:00 come orario predefinito.
-	    3. Se l'utente indica una ripetizione (es. 'ogni giorno', 'tutti i martedì', 'ogni mese') identifica la ricorrenza come 'daily', 'weekly', 'monthly' o 'yearly'. La 'deadline' deve corrispondere al primo giorno utile in cui eseguire l'attività.`;
+	    3. Se l'utente indica una ripetizione (es. 'ogni giorno', 'tutti i martedì', 'ogni mese') identifica la ricorrenza come 'daily', 'weekly', 'monthly' o 'yearly'. La 'deadline' deve corrispondere al primo giorno utile in cui eseguire l'attività.
+	    4. Se la ricorrenza ha un termine (es. 'fino al 31 gennaio', 'per le prossime 3 settimane', 'fino a fine anno'), calcolalo rispetto al contesto temporale corrente e inseriscilo in 'recurrenceEnd' nel formato YYYY-MM-DD (ultimo giorno incluso). Se non c'è un termine, o se non c'è ricorrenza, lascia 'recurrenceEnd' vuoto.`;
     	
     const prompt = `Classifica la seguente nota in formato JSON:\n\n"${text}"`;
     
@@ -76,7 +81,8 @@ export async function classifyInput(text) {
                 return {
                     task: text,     
                     deadline: null, 
-                    recurrence: null
+                    recurrence: null,
+                    recurrenceEnd: null
                 };
             }
         }

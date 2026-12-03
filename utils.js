@@ -1,4 +1,4 @@
-import { addDays, addWeeks, addMonths, parseISO, format } from 'date-fns';
+import { addDays, addWeeks, addMonths, addYears, parseISO, format } from 'date-fns';
 import fs from 'fs';
 import path from 'path';
 
@@ -30,13 +30,36 @@ export function calculateNextOccurrence(currentDeadline, recurrence, includeTime
         case 'daily': nextDate = addDays(date, 1); break;
         case 'weekly': nextDate = addWeeks(date, 1); break;
         case 'monthly': nextDate = addMonths(date, 1); break;
-        case 'yearly': nextDate = addDays(date, 365); break; // Modificato per coerenza o usa addYears se importato
+        case 'yearly': nextDate = addYears(date, 1); break;
         default: return currentDeadline;
     }
 	
 	return includeTime 
         ? format(nextDate, 'yyyy-MM-dd HH:mm:ss')
         : format(nextDate, 'yyyy-MM-dd');
+}
+
+/*
+ * Calcola la prossima scadenza di una nota ricorrente.
+ *
+ * - Avanza SEMPRE di almeno un periodo rispetto alla scadenza attuale.
+ * - Se la scadenza risultante e' ancora nel passato (attivita' saltata per piu'
+ *   cicli), continua ad avanzare finche' non supera "now": cosi' marcare come
+ *   fatta una nota in ritardo di 3 giorni non genera 3 notifiche arretrate.
+ * - Se la data di fine ricorrenza (recurrenceEnd, 'YYYY-MM-DD', inclusa) viene
+ *   superata, ritorna null: la serie e' conclusa.
+ */
+export function calculateNextDeadline(currentDeadline, recurrence, recurrenceEnd = null, now = formatIsoNow()) {
+    let next = calculateNextOccurrence(currentDeadline, recurrence);
+    if (next === currentDeadline) return null; // ricorrenza non riconosciuta
+
+    // Sicurezza: massimo 5000 iterazioni per evitare loop infiniti
+    for (let i = 0; i < 5000 && next <= now; i++) {
+        next = calculateNextOccurrence(next, recurrence);
+    }
+
+    if (recurrenceEnd && next.slice(0, 10) > recurrenceEnd.slice(0, 10)) return null;
+    return next;
 }
 
 export function formatIsoNow(includeTime = true) {
@@ -102,6 +125,9 @@ export function formatNoteForReply(note, isList = false, isNotification = false)
     
     if (note.recurrence && recurrenceText[note.recurrence]) {
         message += ` 🔄 Ricorrenza: ${recurrenceText[note.recurrence]}`;
+        if (note.recurrenceEnd) {
+            message += ` fino al ${format(new Date(note.recurrenceEnd), 'dd/MM/yyyy')}`;
+        }
     }
 
     const keyboardRows = [];

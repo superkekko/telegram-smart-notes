@@ -199,10 +199,15 @@ function setupBotListeners() {
 
         try {
             if (operation === 'DONE_NOTE') {
-                const note = await getNoteById(inputId, chatId);
                 const success = await completeNote(inputId, chatId);
-                if (success && note.recurrence) {
-                    await bot.editMessageText(`✅ Nota ricorrente rinnovata.`, {
+                if (success && success.ended) {
+                    await bot.editMessageText(`🏁 Ultima occorrenza completata: la ricorrenza è conclusa.`, {
+                        chat_id: chatId,
+                        message_id: msg.message_id,
+                        parse_mode: 'Markdown'
+                    });
+                } else if (success && success.recurring) {
+                    await bot.editMessageText(`✅ Nota ricorrente rinnovata. Prossima scadenza: ${success.nextDeadline.slice(8, 10)}/${success.nextDeadline.slice(5, 7)}/${success.nextDeadline.slice(0, 4)} ${success.nextDeadline.slice(11, 16)}`, {
                         chat_id: chatId,
                         message_id: msg.message_id,
                         parse_mode: 'Markdown'
