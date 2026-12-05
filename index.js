@@ -13,6 +13,7 @@ import {
 } from './db-service.js';
 import { classifyInput } from './nlp-service.js';
 import { formatNoteForReply, escapeMarkdown } from './utils.js';
+import { t, formatDeadline } from './i18n.js';
 import 'dotenv/config';
 import TelegramBot from 'node-telegram-bot-api';
 import fs from 'fs';
@@ -36,7 +37,7 @@ const isAuthorized = async (chatId) => {
 
 async function sendNotesList(notes, chatId) {
     if (notes.length === 0) {
-        await bot.sendMessage(chatId, `✅ Nessun promemoria attivo trovato.`);
+        await bot.sendMessage(chatId, t('bot.list.empty'));
         return;
     }
 
@@ -64,16 +65,16 @@ async function processAndSaveInput(chatId, classification, fileId = null, localP
 
 async function setBotCommands(bot) {
     const commands = [
-        { command: 'list', description: 'Visualizza i tuoi promemoria attivi' },
-        { command: 'help', description: 'Informazioni su come usare il bot' },
-        { command: 'login', description: 'Accedi alla web dashboard' }
+        { command: 'list', description: t('bot.cmd.list') },
+        { command: 'help', description: t('bot.cmd.help') },
+        { command: 'login', description: t('bot.cmd.login') }
     ];
 
     try {
         await bot.setMyCommands(commands);
-        console.log("✅ Comandi del bot registrati su Telegram.");
+        console.log("✅ Bot commands registered on Telegram.");
     } catch (error) {
-        console.error("❌ Errore durante la registrazione dei comandi:", error);
+        console.error("❌ Error while registering the commands:", error);
     }
 }
 
@@ -81,13 +82,10 @@ function setupBotListeners() {
     bot.onText(/\/start/, async (msg) => {
         const chatId = msg.chat.id;
         if (!(await isAuthorized(chatId))) {
-            return bot.sendMessage(chatId, '❌ Accesso non autorizzato. Contatta l\'amministratore.');
+            return bot.sendMessage(chatId, t('bot.unauthorized'));
         }
 
-        const welcomeMessage = ` Benvenuto nel sistema *Smart Assistant*!\n\n` +
-                                `Sono il tuo assistente personale per i promemoria.\n\n` +
-                                `Usa /help per vedere l'elenco dei comandi.\n\n` +
-                                `*Per aggiungere una nota*, scrivi semplicemente cosa vuoi ricordare (es. _comprare il latte domani mattina alle 9_ o _ricordami di chiamare la banca tra mezz'ora_).`;
+        const welcomeMessage = t('bot.welcome');
 
         await bot.sendMessage(chatId, welcomeMessage, { parse_mode: 'Markdown' });
     });
@@ -102,23 +100,20 @@ function setupBotListeners() {
         const baseUrl = process.env.DASHBOARD_URL || 'http://localhost:3000';
         const loginUrl = `${baseUrl}?chatId=${chatId}`;
 
-        await bot.sendMessage(chatId,
-            ` *Accesso Dashboard*\n\nIl tuo codice: \`${code}\`\n\n[Clicca qui per entrare](${loginUrl})`,
-            { parse_mode: 'Markdown' }
-        );
+        await bot.sendMessage(chatId, t('bot.login', { code, url: loginUrl }), { parse_mode: 'Markdown' });
     });
 
     bot.onText(/\/authorize (\d+)(?:\s+(.+))?/, async (msg, match) => {
         const senderId = String(msg.chat.id);
         if (!MASTER_ADMINS.includes(senderId)) {
-            return bot.sendMessage(senderId, "❌ Comando riservato ai Master Admin.");
+            return bot.sendMessage(senderId, t('bot.adminOnly'));
         }
 
         const targetId = match[1];
         const manualName = match[2];
 
         try {
-            let name = "Utente";
+            let name = t('bot.authorize.defaultName');
             let username = "N/A";
 
             if (manualName) {
@@ -126,40 +121,35 @@ function setupBotListeners() {
             } else {
                 try {
                     const chat = await bot.getChat(targetId);
-                    name = chat.first_name || "Utente";
+                    name = chat.first_name || t('bot.authorize.defaultName');
                     username = chat.username ? `@${chat.username}` : "N/A";
                 } catch (e) {
-                    console.log("⚠️ getChat fallito, uso nome di default.");
-                    name = "Utente Sconosciuto";
+                    console.log("⚠️ getChat failed, using the default name.");
+                    name = t('bot.authorize.unknownName');
                 }
             }
 
             await addAuthorizedUser(targetId, name, username !== "N/A" ? username : null);
 
             await bot.sendMessage(senderId,
-                `✅ **Utente Autorizzato**\n Nome: ${escapeMarkdown(name)}\n ID: \`${targetId}\``,
+                t('bot.authorize.ok', { name: escapeMarkdown(name), id: targetId }),
                 { parse_mode: 'Markdown' }
             );
         } catch (error) {
-            console.error("Errore durante l'autorizzazione:", error);
-            bot.sendMessage(senderId, "⚠️ Errore durante il salvataggio dell'utente.");
+            console.error("Error while authorizing the user:", error);
+            bot.sendMessage(senderId, t('bot.authorize.error'));
         }
     });
 
     bot.onText(/\/stats/, async (msg) => {
         const chatId = msg.chat.id;
         if (!MASTER_ADMINS.includes(String(chatId))) {
-            return bot.sendMessage(chatId, "❌ Comando riservato ai Master Admin.");
+            return bot.sendMessage(chatId, t('bot.adminOnly'));
         }
 
         const dbStats = await getSystemStats();
 
-        let statusMessage = ` **SYSTEM HEALTH REPORT** \n\n`;
-        statusMessage += ` **DB Size:** ${dbStats.dbSize} MB\n\n`;
-        statusMessage += ` **CONTENUTI**\n`;
-        statusMessage += ` Note totali: ${dbStats.notes}\n`;
-        statusMessage += ` Utenti autorizzati: ${dbStats.users}\n\n`;
-        statusMessage += `✅ Sistema operativo e online.`;
+        const statusMessage = t('bot.stats', { dbSize: dbStats.dbSize, notes: dbStats.notes, users: dbStats.users });
 
         await bot.sendMessage(chatId, statusMessage, { parse_mode: 'Markdown' });
     });
@@ -168,10 +158,7 @@ function setupBotListeners() {
         const chatId = msg.chat.id;
         if (!(await isAuthorized(chatId))) return;
 
-        const helpMessage = ` *Guida Comandi Smart Assistant:*\n\n` +
-                                `*Gestione Note:*\n` +
-                                `  /list \- Mostra tutti i promemoria attivi (ognuno ha i suoi pulsanti *Fatto/Cancella*).\n` +
-                                `  /login \- Accedi alla web dashboard.`;
+        const helpMessage = t('bot.help');
 
         await bot.sendMessage(chatId, helpMessage, { parse_mode: 'Markdown' });
     });
@@ -201,25 +188,25 @@ function setupBotListeners() {
             if (operation === 'DONE_NOTE') {
                 const success = await completeNote(inputId, chatId);
                 if (success && success.ended) {
-                    await bot.editMessageText(`🏁 Ultima occorrenza completata: la ricorrenza è conclusa.`, {
+                    await bot.editMessageText(t('bot.done.ended'), {
                         chat_id: chatId,
                         message_id: msg.message_id,
                         parse_mode: 'Markdown'
                     });
                 } else if (success && success.recurring) {
-                    await bot.editMessageText(`✅ Nota ricorrente rinnovata. Prossima scadenza: ${success.nextDeadline.slice(8, 10)}/${success.nextDeadline.slice(5, 7)}/${success.nextDeadline.slice(0, 4)} ${success.nextDeadline.slice(11, 16)}`, {
+                    await bot.editMessageText(t('bot.done.renewed', { date: formatDeadline(success.nextDeadline) }), {
                         chat_id: chatId,
                         message_id: msg.message_id,
                         parse_mode: 'Markdown'
                     });
                 } else if (success) {
-                    await bot.editMessageText(`✅ Promemoria completato.`, {
+                    await bot.editMessageText(t('bot.done.completed'), {
                         chat_id: chatId,
                         message_id: msg.message_id,
                         parse_mode: 'Markdown'
                     });
                 } else {
-                    await bot.editMessageText(`Promemoria non modificato (già completato o inesistente).`, {
+                    await bot.editMessageText(t('bot.done.unchanged'), {
                         chat_id: chatId,
                         message_id: msg.message_id,
                         parse_mode: 'Markdown'
@@ -228,13 +215,13 @@ function setupBotListeners() {
             } else if (operation === 'DELETE_NOTE') {
                 const success = await deleteNote(inputId, chatId);
                 if (success) {
-                    await bot.editMessageText(`❌ Promemoria eliminato.`, {
+                    await bot.editMessageText(t('bot.deleted'), {
                         chat_id: chatId,
                         message_id: msg.message_id,
                         parse_mode: 'Markdown'
                     });
                 } else {
-                    await bot.editMessageText(`❌ Errore: Promemoria non trovato.`, {
+                    await bot.editMessageText(t('bot.deleteNotFound'), {
                         chat_id: chatId,
                         message_id: msg.message_id,
                         parse_mode: 'Markdown'
@@ -249,21 +236,21 @@ function setupBotListeners() {
                         try {
                             await bot.sendChatAction(chatId, 'upload_document');
                             await bot.sendDocument(chatId, fs.createReadStream(absolutePath), {
-                                caption: ` Allegato per: ${note.task}`
+                                caption: t('bot.attachmentCaption', { task: note.task })
                             });
                             await bot.answerCallbackQuery(callbackQuery.id);
                         } catch (err) {
-                            console.error("❌ Errore invio file fisico:", err);
-                            await bot.answerCallbackQuery(callbackQuery.id, { text: "Errore tecnico nell'invio del file." });
+                            console.error("❌ Error while sending the file:", err);
+                            await bot.answerCallbackQuery(callbackQuery.id, { text: t('bot.fileError') });
                         }
                     } else {
-                        await bot.answerCallbackQuery(callbackQuery.id, { text: "File non trovato sul disco." });
+                        await bot.answerCallbackQuery(callbackQuery.id, { text: t('bot.fileMissing') });
                     }
                 }
             }
         } catch (error) {
-            console.error(`❌ ERRORE nella gestione del callback ${action}:`, error);
-            await bot.answerCallbackQuery(callbackQuery.id, { text: 'Si è verificato un errore.' });
+            console.error(`❌ ERROR while handling callback ${action}:`, error);
+            await bot.answerCallbackQuery(callbackQuery.id, { text: t('bot.genericError') });
         }
     });
 
@@ -282,7 +269,7 @@ function setupBotListeners() {
                 const downloadPath = await bot.downloadFile(fileId, './data/attachments');
                 localPath = downloadPath;
             } catch (err) {
-                console.error("❌ Errore nel download del file:", err);
+                console.error("❌ Error while downloading the file:", err);
             }
         }
 
@@ -291,18 +278,18 @@ function setupBotListeners() {
 
         try {
             await bot.sendChatAction(chatId, 'typing');
-            classification = await classifyInput(textToClassify || "Promemoria solo con allegato");
+            classification = await classifyInput(textToClassify || t('bot.attachmentOnlyNote'));
             await processAndSaveInput(chatId, classification, fileId, localPath);
         } catch (error) {
-            console.error('❌ ERRORE nella classificazione/salvataggio automatico:', error);
-            await bot.sendMessage(chatId, '❌ Si è verificato un errore durante la classificazione. Riprova più tardi.');
+            console.error('❌ ERROR during automatic classification/saving:', error);
+            await bot.sendMessage(chatId, t('bot.classifyError'));
         }
     });
 }
 
 function startBotPolling() {
     if (bot) {
-        try { bot.stopPolling(); } catch (e) { console.warn('⚠️ Errore arresto polling:', e.message); }
+        try { bot.stopPolling(); } catch (e) { console.warn('⚠️ Error while stopping polling:', e.message); }
     }
 
     bot = new TelegramBot(TELEGRAM_TOKEN, { polling: true });
@@ -311,7 +298,7 @@ function startBotPolling() {
 
     bot.on('polling_error', (error) => {
         if (error.code === 'EFATAL' && error.message.includes('401')) {
-            console.error('❌ [POLLING FATALE] Token Telegram non valido o scaduto.');
+            console.error('❌ [FATAL POLLING ERROR] Telegram token invalid or expired.');
             return;
         }
 
@@ -327,15 +314,15 @@ function startBotPolling() {
 
 export async function startSystem() {
     try {
-        console.log("⌛ Sistema Smart Assistant in avvio...");
+        console.log("⌛ Smart Assistant starting...");
         await initializeDb();
-        console.log("✅ Database SQLite inizializzato.");
+        console.log("✅ SQLite database initialized.");
         startBotPolling();
         startScheduler(() => bot);
         startWebServer();
-        console.log('✅ Polling, Schedulatore e Dashboard Web attivi!');
+        console.log('✅ Polling, scheduler and web dashboard running!');
     } catch (err) {
-        console.error("❌ ERRORE FATALE: Impossibile avviare il sistema:", err);
+        console.error("❌ FATAL ERROR: unable to start the system:", err);
         process.exit(1);
     }
 }

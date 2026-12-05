@@ -1,5 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
-import 'dotenv/config'; 
+import 'dotenv/config';
+import { TIMEZONE } from './i18n.js';
 
 // Inizializza l'API con la chiave dal file .env
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
@@ -12,20 +13,20 @@ const classificationSchema = {
     properties: {
         task: {
             type: "STRING",
-            description: "Il testo centrale della nota o del compito da svolgere, depurato dalle informazioni di scadenza."
+            description: "The core text of the note or task to perform, without the deadline information."
         },
         deadline: {
             type: "STRING",
-            description: "La scadenza nel formato YYYY-MM-DD HH:MM:SS. Se non è specificata una scadenza, lascia vuoto."
+            description: "The deadline in YYYY-MM-DD HH:MM:SS format. If no deadline is specified, leave empty."
         },
         recurrence: { 
             type: "STRING", 
             enum: ["daily", "weekly", "monthly", "yearly", null],
-            description: "Frequenza dell'attività se ripetitiva (es. ogni giorno, ogni settimana)." 
+            description: "Frequency of the activity if it repeats (e.g. every day, every week)."
         },
         recurrenceEnd: {
             type: "STRING",
-            description: "Data di fine della ricorrenza nel formato YYYY-MM-DD (ultimo giorno incluso). Solo se l'utente indica un termine (es. 'fino al 31 gennaio', 'per 2 settimane', 'fino a Pasqua'). Altrimenti lascia vuoto."
+            description: "End date of the recurrence in YYYY-MM-DD format (last day included). Only if the user gives an end (e.g. 'until January 31st', 'for 2 weeks', 'until Easter'). Otherwise leave empty."
         }
     },
     required: ["task"]
@@ -33,19 +34,22 @@ const classificationSchema = {
 
 // Classifica il testo della nota usando il modello Gemini.
 export async function classifyInput(text) {
-    const now = new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome' });
-    
+    const now = new Date().toLocaleString('en-GB', {
+        timeZone: TIMEZONE, weekday: 'long', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hour12: false
+    });
+
     const systemPrompt = `
-    	Sei un assistente personale. Analizza il testo fornito ed estrai i dettagli del promemoria.
-	    CONTESTO TEMPORALE CORRENTE: ${now}
-    
-	    Regole di estrazione:
-	    1. Estrai l'azione o il compito principale in 'task'.
-	    2. La 'deadline' deve essere nel formato: YYYY-MM-DD HH:MM:SS. Se non c'è una scadenza esplicita, lasciala vuota. Se viene indicata solo una data (es. "domani"), imposta le 09:00:00 come orario predefinito.
-	    3. Se l'utente indica una ripetizione (es. 'ogni giorno', 'tutti i martedì', 'ogni mese') identifica la ricorrenza come 'daily', 'weekly', 'monthly' o 'yearly'. La 'deadline' deve corrispondere al primo giorno utile in cui eseguire l'attività.
-	    4. Se la ricorrenza ha un termine (es. 'fino al 31 gennaio', 'per le prossime 3 settimane', 'fino a fine anno'), calcolalo rispetto al contesto temporale corrente e inseriscilo in 'recurrenceEnd' nel formato YYYY-MM-DD (ultimo giorno incluso). Se non c'è un termine, o se non c'è ricorrenza, lascia 'recurrenceEnd' vuoto.`;
-    	
-    const prompt = `Classifica la seguente nota in formato JSON:\n\n"${text}"`;
+        You are a personal assistant. Analyze the given text and extract the reminder details.
+        CURRENT DATE AND TIME (timezone ${TIMEZONE}): ${now}
+
+        Extraction rules:
+        1. Extract the main action or task into 'task', written in the same language as the user's note.
+        2. 'deadline' must use the format YYYY-MM-DD HH:MM:SS, in the ${TIMEZONE} timezone. If there is no explicit deadline, leave it empty. If only a date is given (e.g. "tomorrow"), use 09:00:00 as the default time.
+        3. If the user indicates a repetition (e.g. 'every day', 'every Tuesday', 'every month'), set the recurrence to 'daily', 'weekly', 'monthly' or 'yearly'. The 'deadline' must be the first day on which the activity has to be done.
+        4. If the recurrence has an end (e.g. 'until January 31st', 'for the next 3 weeks', 'until the end of the year'), compute it relative to the current date and put it in 'recurrenceEnd' using the format YYYY-MM-DD (last day included). If there is no end, or no recurrence, leave 'recurrenceEnd' empty.`;
+
+    const prompt = `Classify the following note as JSON:\n\n"${text}"`;
     
     for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
         try {
@@ -64,7 +68,7 @@ export async function classifyInput(text) {
             return JSON.parse(jsonResponse);
 
         } catch (error) {
-            console.error(`[API Error - Tentativo ${attempt}/${MAX_RETRIES}]:`, error.message);
+            console.error(`[API Error - Attempt ${attempt}/${MAX_RETRIES}]:`, error.message);
             
             // Controlla se l'errore è ritentabile
             const isRetryableError = error.message.includes('503') || error.message.includes('overloaded') || attempt < MAX_RETRIES;
@@ -72,11 +76,11 @@ export async function classifyInput(text) {
             if (attempt < MAX_RETRIES && isRetryableError) {
                 // Backoff Esponenziale: 2s, 4s
                 const delayMs = Math.pow(2, attempt) * 1000;
-                console.log(`Ritento tra ${delayMs / 1000} secondi...`);
+                console.log(`Retrying in ${delayMs / 1000} seconds...`);
                 await new Promise(resolve => setTimeout(resolve, delayMs));
             } else {
                 // CLASSIFICAZIONE DI DEFAULT (FALLBACK) DOPO L'ULTIMO TENTATIVO FALLITO
-                console.warn(`Classificazione AI fallita dopo ${attempt} tentativi.`);
+                console.warn(`AI classification failed after ${attempt} attempts.`);
                 
                 return {
                     task: text,     

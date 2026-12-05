@@ -6,14 +6,14 @@ services:
     env_file:
       - .env
     environment:
-      # Fuso orario del container (log e conversioni di date coerenti con Europe/Rome)
-      - TZ=Europe/Rome
+      # Container time zone (set TZ in .env; defaults to UTC)
+      - TZ=${TZ:-UTC}
     ports:
       - "${WEB_PORT:-3000}:3000"
     volumes:
-      # Volume Docker gestito automaticamente: i dati (DB + allegati) sopravvivono ai riavvii del container
+      # Docker-managed volume: data (DB + attachments) survives container restarts
       #- notes-data:/usr/src/app/data
 
-      # In alternativa, per avere i dati in una cartella locale visibile sull'host,
-      # commenta la riga sopra e usa questa (crea prima la cartella ./data):
+      # Alternatively, to keep the data in a local folder visible on the host,
+      # comment out the line above and use this one (create the ./data folder first):
       - ./data:/usr/src/app/data
