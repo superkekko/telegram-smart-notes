@@ -71,9 +71,9 @@ export async function initializeDb() {
             );
         `);
 
-        console.log("✅ Tabelle del database verificate e pronte.");
+        console.log("✅ Database tables verified and ready.");
     } catch (error) {
-        console.error("❌ Errore durante l'inizializzazione del DB:", error);
+        console.error("❌ Error while initializing the DB:", error);
         throw error;
     }
 }
@@ -291,7 +291,7 @@ export async function getSystemStats() {
         const stats = fs.statSync(DB_PATH);
         dbSizeMb = (stats.size / (1024 * 1024)).toFixed(2);
     } catch (e) {
-        console.warn("Impossibile calcolare la dimensione del file DB fisicamente.");
+        console.warn("Unable to compute the DB file size.");
     }
 
     return {

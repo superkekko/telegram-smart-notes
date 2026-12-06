@@ -8,8 +8,9 @@ import {
     getUncompletedExpiredNotes
 } from './db-service.js';
 import { formatNoteForReply } from './utils.js';
+import { t, TIMEZONE } from './i18n.js';
 
-// Gli orari dei cron sono interpretati nel fuso Europe/Rome (gestisce ora legale/solare),
+// Gli orari dei cron sono interpretati nel fuso configurato con TZ (gestisce ora legale/solare),
 // indipendentemente dal fuso del container.
 export function startScheduler(getBot) {
 
@@ -28,7 +29,7 @@ export function startScheduler(getBot) {
                 const fullNote = await getNoteById(simpleNote.id, simpleNote.chatId);
 
                 if (!fullNote) {
-                    console.warn(`Schedulatore: Nota ID #${simpleNote.id} non trovata, saltata.`);
+                    console.warn(`Scheduler: note ID #${simpleNote.id} not found, skipped.`);
                     continue;
                 }
 
@@ -37,11 +38,11 @@ export function startScheduler(getBot) {
                         const absolutePath = path.resolve(fullNote.localPath);
                         if (fs.existsSync(absolutePath)) {
                             await bot.sendDocument(fullNote.chatId, absolutePath, {
-                                caption: ` Allegato per: ${fullNote.task}`
+                                caption: t('bot.attachmentCaption', { task: fullNote.task })
                             });
                         }
                     } catch (err) {
-                        console.error(`Errore invio file locale per nota ${fullNote.id}:`, err);
+                        console.error(`Error while sending local file for note ${fullNote.id}:`, err);
                     }
                 }
 
@@ -53,12 +54,12 @@ export function startScheduler(getBot) {
                 });
 
                 await markNoteAsNotified(fullNote.id);
-                console.log(`Schedulatore: Notifica TEMPORALE completa inviata per ID #${fullNote.id} a chat ${fullNote.chatId}`);
+                console.log(`Scheduler: time-based notification sent for ID #${fullNote.id} to chat ${fullNote.chatId}`);
             }
         } catch (error) {
-            console.error('ERRORE nello Schedulatore (Tempo):', error);
+            console.error('ERROR in scheduler (time-based):', error);
         }
-    }, { timezone: 'Europe/Rome' });
+    }, { timezone: TIMEZONE });
 
     /*
      * Riepilogo Quotidiano Note Scadute (Ogni giorno alle 09:00)
@@ -85,9 +86,7 @@ export function startScheduler(getBot) {
             for (const chatId of chatIdsToNotify) {
                 const notes = notesByChat[chatId];
 
-                await bot.sendMessage(chatId,
-                    `*ATTENZIONE: Riepilogo delle Note SCADUTE non Completate*\n\nHai *${notes.length}* promemoria scaduti in sospeso:`
-                , { parse_mode: 'Markdown' });
+                await bot.sendMessage(chatId, t('scheduler.summary', { count: notes.length }), { parse_mode: 'Markdown' });
 
                 for (const note of notes) {
                     const { text: message, markup: keyboard } = formatNoteForReply(note, true, false);
@@ -98,10 +97,10 @@ export function startScheduler(getBot) {
                         reply_markup: keyboard
                     });
                 }
-                console.log(`Schedulatore: Riepilogo SCADUTI inviato a chat ${chatId} con ${notes.length} note.`);
+                console.log(`Scheduler: overdue summary sent to chat ${chatId} with ${notes.length} notes.`);
             }
         } catch (error) {
-            console.error('ERRORE nello Schedulatore (Riepilogo Scaduti):', error);
+            console.error('ERROR in scheduler (overdue summary):', error);
         }
-    }, { timezone: 'Europe/Rome' });
+    }, { timezone: TIMEZONE });
 }

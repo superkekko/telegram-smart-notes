@@ -1,4 +1,5 @@
 import { addDays, addWeeks, addMonths, addYears, parseISO, format } from 'date-fns';
+import { t, formatDeadline, TIMEZONE } from './i18n.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -15,10 +16,10 @@ export function deleteLocalFile(filePath) {
     try {
         if (fs.existsSync(filePath)) {
             fs.unlinkSync(filePath);
-            console.log(`File eliminato con successo: ${filePath}`);
+            console.log(`File deleted successfully: ${filePath}`);
         }
     } catch (err) {
-        console.error(`Errore durante l'eliminazione del file ${filePath}:`, err);
+        console.error(`Error while deleting file ${filePath}:`, err);
     }
 }
 
@@ -64,10 +65,10 @@ export function calculateNextDeadline(currentDeadline, recurrence, recurrenceEnd
 
 export function formatIsoNow(includeTime = true) {
     const now = new Date();
-    const parts = new Intl.DateTimeFormat('it-IT', {
+    const parts = new Intl.DateTimeFormat('en-GB', {
         year: 'numeric', month: '2-digit', day: '2-digit',
         hour: '2-digit', minute: '2-digit', second: '2-digit',
-        timeZone: 'Europe/Rome',
+        timeZone: TIMEZONE,
         hour12: false
     }).formatToParts(now);
 
@@ -92,58 +93,49 @@ export function escapeMarkdown(text) {
 }
 
 export function formatNoteForReply(note, isList = false, isNotification = false) {
-    const date = note.deadline ? new Date(note.deadline) : null;
     let message = '';
-    
-    const recurrenceText = {
-        'daily': '(Ogni giorno)',
-        'weekly': '(Ogni settimana)',
-        'monthly': '(Ogni mese)',
-        'yearly': '(Ogni anno)'
-    };
 
     if (isNotification) {
-        message += `⏰ *Ehi! Sembra che questo promemoria sia scaduto o stia per scadere*:\n\n`;
+        message += t('note.header.notification');
     } else if (!isList) {
-        message += `✅ *Perfetto, ho memorizzato tutto!* \n\n`;
+        message += t('note.header.saved');
     }
-    
-    let statusText = note.status === 'notified' ? ' (già notificato)' : '';
+
+    const statusText = note.status === 'notified' ? t('note.alreadyNotified') : '';
     const safeTask = escapeMarkdown(note.task);
-    let actionVerb = note.status === 'notified' && !isNotification ? safeTask : `*${safeTask}*`;
-    
+    const actionVerb = note.status === 'notified' && !isNotification ? safeTask : `*${safeTask}*`;
+
     message += `${actionVerb}${statusText}. `;
 
-	if (date) {
-        const deadlineFormatted = format(date, 'dd/MM/yyyy HH:mm');
+    if (note.deadline) {
+        const deadlineFormatted = formatDeadline(note.deadline);
         if (note.status === 'notified') {
-             message += `⏳ (Era il: ${deadlineFormatted})`;
+            message += t('note.wasDue', { date: deadlineFormatted });
         } else {
-             message += `📅 Scadenza: ${deadlineFormatted}`;
+            message += t('note.due', { date: deadlineFormatted });
         }
     }
-    
-    if (note.recurrence && recurrenceText[note.recurrence]) {
-        message += ` 🔄 Ricorrenza: ${recurrenceText[note.recurrence]}`;
+
+    if (['daily', 'weekly', 'monthly', 'yearly'].includes(note.recurrence)) {
+        let recurrenceText = t(`note.recurrence.${note.recurrence}`);
         if (note.recurrenceEnd) {
-            message += ` fino al ${format(new Date(note.recurrenceEnd), 'dd/MM/yyyy')}`;
+            recurrenceText += ` ${t('note.recurrenceUntil', { date: formatDeadline(note.recurrenceEnd, false) })}`;
         }
+        message += ` ${t('note.recurrence', { text: recurrenceText })}`;
     }
 
     const keyboardRows = [];
 
     if (note.localPath) {
         keyboardRows.push([
-            { text: '📁 Vedi Allegato', callback_data: `VIEWFILE_NOTE_${note.id}` }
+            { text: t('note.btn.attachment'), callback_data: `VIEWFILE_NOTE_${note.id}` }
         ]);
     }
 
     keyboardRows.push([
-        { text: '✔️ Fatto', callback_data: `DONE_NOTE_${note.id}` },
-        { text: '🗑️ Cancella', callback_data: `DELETE_NOTE_${note.id}` }
+        { text: t('note.btn.done'), callback_data: `DONE_NOTE_${note.id}` },
+        { text: t('note.btn.delete'), callback_data: `DELETE_NOTE_${note.id}` }
     ]);
 
-    const keyboard = { inline_keyboard: keyboardRows };
-    
-    return { text: message, markup: keyboard };
+    return { text: message, markup: { inline_keyboard: keyboardRows } };
 }

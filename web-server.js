@@ -10,6 +10,7 @@ import {
     getSession,
     verifyAuthCode
 } from './db-service.js';
+import { t, getDashboardStrings } from './i18n.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -55,7 +56,7 @@ async function checkAuth(req, res, next) {
 
     const session = await getSession(token);
     if (!session || session.chatId !== String(chatId)) {
-        return res.status(403).json({ error: "Sessione non valida o scaduta" });
+        return res.status(403).json({ error: t('web.invalidSession') });
     }
     req.chatId = session.chatId;
     next();
@@ -64,6 +65,9 @@ async function checkAuth(req, res, next) {
 export function startWebServer() {
     app.use(express.json());
     app.use(express.static(path.join(__dirname, 'public')));
+
+    // Lingua e stringhe della dashboard (impostate con BOT_LANGUAGE)
+    app.get('/api/i18n', (req, res) => res.json(getDashboardStrings()));
 
     // Autenticazione automatica (Telegram Mini App)
     app.post('/api/auth/telegram', async (req, res) => {
@@ -79,12 +83,12 @@ export function startWebServer() {
     app.post('/api/auth/code', async (req, res) => {
         const { chatId, code } = req.body || {};
         if (!chatId || !code) {
-            return res.status(400).json({ error: "chatId e code sono obbligatori" });
+            return res.status(400).json({ error: t('web.codeRequired') });
         }
 
         const valid = await verifyAuthCode(chatId, code);
         if (!valid) {
-            return res.status(401).json({ error: "Codice non valido o scaduto" });
+            return res.status(401).json({ error: t('web.invalidCode') });
         }
 
         const token = await createSession(String(chatId));
@@ -103,9 +107,9 @@ export function startWebServer() {
         try {
             const success = await completeNote(taskId, req.chatId);
             if (success) {
-                res.json({ success: true, message: "Task aggiornato con successo" });
+                res.json({ success: true, message: t('web.taskUpdated') });
             } else {
-                res.status(404).json({ error: "Task non trovato o non modificato" });
+                res.status(404).json({ error: t('web.taskNotFoundOrUnchanged') });
             }
         } catch (e) {
             res.status(500).json({ error: e.message });
@@ -118,9 +122,9 @@ export function startWebServer() {
         try {
             const success = await deleteNote(taskId, req.chatId);
             if (success) {
-                res.json({ success: true, message: "Task eliminato con successo" });
+                res.json({ success: true, message: t('web.taskDeleted') });
             } else {
-                res.status(404).json({ error: "Task non trovato" });
+                res.status(404).json({ error: t('web.taskNotFound') });
             }
         } catch (e) {
             res.status(500).json({ error: e.message });
@@ -128,5 +132,5 @@ export function startWebServer() {
     });
 
     const PORT = process.env.WEB_PORT || 3000;
-    app.listen(PORT, () => console.log(`🌐 Dashboard attiva su porta ${PORT}`));
+    app.listen(PORT, () => console.log(`🌐 Dashboard running on port ${PORT}`));
 }
