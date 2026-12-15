@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telegram Smart Notes</title>
+<meta name="description" content="Self-hosted Telegram bot that turns plain-language messages into reminders: deadline, recurrence and end date extracted by Google Gemini. Includes a web dashboard.">
+<meta property="og:title" content="Telegram Smart Notes">
+<meta property="og:description" content="Write a reminder the way you'd say it. The bot understands the rest.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://superkekko.github.io/telegram-smart-notes/">
+<meta name="theme-color" content="#0f766e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M9 17l5 5 9-11' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #fafaf7;
+    --surface: #ffffff;
+    --surface-2: #f1f3ee;
+    --text: #17211f;
+    --muted: #5b6764;
+    --line: #dfe4de;
+    --accent: #0f766e;
+    --accent-strong: #115e59;
+    --accent-soft: #d9f0ec;
+    --on-accent: #ffffff;
+    --bubble-in: #eef1ec;
+    --bubble-out: #d9f0ec;
+    --code-bg: #14201d;
+    --code-text: #d7ece7;
+    --shadow: 0 1px 2px rgba(20,32,29,.06), 0 8px 30px rgba(20,32,29,.07);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0e1513;
+      --surface: #151e1b;
+      --surface-2: #1b2623;
+      --text: #e6efec;
+      --muted: #9fb0ab;
+      --line: #263330;
+      --accent: #2dd4bf;
+      --accent-strong: #5eead4;
+      --accent-soft: #123530;
+      --on-accent: #06201c;
+      --bubble-in: #1d2825;
+      --bubble-out: #14423b;
+      --code-bg: #0a100e;
+      --code-text: #cfe8e2;
+      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 30px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e1513; --surface: #151e1b; --surface-2: #1b2623; --text: #e6efec; --muted: #9fb0ab;
+    --line: #263330; --accent: #2dd4bf; --accent-strong: #5eead4; --accent-soft: #123530; --on-accent: #06201c;
+    --bubble-in: #1d2825; --bubble-out: #14423b; --code-bg: #0a100e; --code-text: #cfe8e2;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 30px rgba(0,0,0,.35);
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent-strong); }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 0 20px; }
+
+  /* top bar */
+  header.top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  .top .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; color: var(--text); }
+  .brand .logo { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: grid; place-items: center; }
+  .brand .logo svg { width: 16px; height: 16px; stroke: var(--on-accent); }
+  .top nav { display: flex; align-items: center; gap: 6px; }
+  .top nav a.link { color: var(--muted); text-decoration: none; font-size: 14px; padding: 8px 10px; border-radius: 8px; }
+  .top nav a.link:hover { color: var(--text); background: var(--surface-2); }
+  .lang { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; background: var(--surface); }
+  .lang button { font: inherit; font-size: 12px; font-weight: 700; border: 0; background: transparent; color: var(--muted); padding: 5px 10px; border-radius: 999px; cursor: pointer; }
+  .lang button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+  .lang button:focus-visible, .btn:focus-visible, .copy:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* hero */
+  .hero { padding: 72px 0 56px; }
+  .hero .wrap { display: grid; grid-template-columns: 1.1fr .9fr; gap: 48px; align-items: center; }
+  .eyebrow { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-strong); background: var(--accent-soft); padding: 5px 12px; border-radius: 999px; }
+  h1 { font-size: clamp(34px, 5.2vw, 54px); line-height: 1.08; letter-spacing: -0.02em; margin: 18px 0 16px; }
+  .lead { font-size: 18px; color: var(--muted); max-width: 34em; margin: 0 0 28px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; text-decoration: none; padding: 12px 20px; border-radius: 12px; border: 1px solid transparent; }
+  .btn.primary { background: var(--accent); color: var(--on-accent); }
+  .btn.primary:hover { background: var(--accent-strong); color: var(--on-accent); }
+  .btn.ghost { background: var(--surface); color: var(--text); border-color: var(--line); }
+  .btn.ghost:hover { background: var(--surface-2); }
+  .meta { margin-top: 20px; font-size: 13px; color: var(--muted); display: flex; gap: 16px; flex-wrap: wrap; }
+  .meta span::before { content: "✓ "; color: var(--accent); font-weight: 700; }
+
+  /* chat mock */
+  .phone { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow); overflow: hidden; max-width: 400px; margin-left: auto; width: 100%; }
+  .phone-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+  .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-weight: 800; font-size: 14px; }
+  .phone-head b { display: block; font-size: 14px; line-height: 1.2; }
+  .phone-head small { color: var(--muted); font-size: 12px; }
+  .chat { padding: 16px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+  .msg { padding: 9px 12px; border-radius: 14px; max-width: 92%; }
+  .msg.in { background: var(--bubble-in); border-top-left-radius: 4px; align-self: flex-start; }
+  .msg.out { background: var(--bubble-out); border-top-right-radius: 4px; align-self: flex-end; }
+  .msg small { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .kb { display: flex; gap: 6px; margin-top: 10px; }
+  .kb span { flex: 1; text-align: center; font-size: 12.5px; font-weight: 600; padding: 7px 0; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); }
+
+  /* sections */
+  section { padding: 56px 0; }
+  section.alt { background: var(--surface-2); border-block: 1px solid var(--line); }
+  h2 { font-size: clamp(26px, 3.6vw, 34px); letter-spacing: -0.01em; line-height: 1.15; margin: 0 0 10px; }
+  .sub { color: var(--muted); max-width: 40em; margin: 0 0 32px; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 22px; }
+  .card .ico { width: 38px; height: 38px; border-radius: 10px; background: var(--accent-soft); display: grid; place-items: center; margin-bottom: 14px; }
+  .card .ico svg { width: 20px; height: 20px; stroke: var(--accent-strong); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .card h3 { margin: 0 0 6px; font-size: 16px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
+
+  .examples { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  .ex { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; }
+  .ex q { display: block; quotes: "“" "”"; font-weight: 600; margin-bottom: 10px; }
+  .ex dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 14px; }
+  .ex dt { color: var(--muted); }
+  .ex dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+  .steps { counter-reset: s; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 0; margin: 0; list-style: none; }
+  .steps li { counter-increment: s; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 22px; }
+  .steps li::before { content: counter(s); display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 800; font-size: 14px; margin-bottom: 12px; }
+  .steps h3 { margin: 0 0 4px; font-size: 16px; }
+  .steps p { margin: 0; color: var(--muted); font-size: 14.5px; }
+
+  /* code */
+  .code { position: relative; background: var(--code-bg); color: var(--code-text); border-radius: 16px; padding: 52px 20px 20px; font: 14px/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-x: auto; white-space: pre; }
+  .code .c { color: #7fa39b; }
+  .copy { position: absolute; top: 12px; right: 12px; font: 600 12px ui-sans-serif, system-ui, sans-serif; color: var(--code-text); background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  .copy:hover { background: rgba(255,255,255,.16); }
+  .req { margin-top: 18px; color: var(--muted); font-size: 14.5px; }
+  .req code { background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; font-size: 13px; }
+
+  footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 14px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; }
+  footer a { color: var(--muted); }
+
+  @media (max-width: 860px) {
+    .hero { padding-top: 40px; }
+    .hero .wrap { grid-template-columns: 1fr; gap: 36px; }
+    .phone { margin: 0 auto; }
+    .grid, .steps { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 600px) {
+    .grid, .steps, .examples { grid-template-columns: 1fr; }
+    .top nav a.link { display: none; }
+    section { padding: 40px 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top">
+      <span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span>
+      Smart Notes
+    </a>
+    <nav>
+      <a class="link" href="#features" data-i18n="nav.features">Features</a>
+      <a class="link" href="#start" data-i18n="nav.start">Quick start</a>
+      <a class="link" href="https://github.com/superkekko/telegram-smart-notes">GitHub</a>
+      <div class="lang" role="group" aria-label="Language">
+        <button type="button" data-lang="en" aria-pressed="true">EN</button>
+        <button type="button" data-lang="it" aria-pressed="false">IT</button>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <span class="eyebrow" data-i18n="hero.eyebrow">Open source · Self-hosted</span>
+        <h1 data-i18n="hero.title">Write a reminder the way you'd say it.</h1>
+        <p class="lead" data-i18n="hero.lead">A Telegram bot that turns plain messages into reminders. Google Gemini picks out the task, the deadline, the recurrence and even when it should stop. You just keep chatting.</p>
+        <div class="cta">
+          <a class="btn primary" href="#start" data-i18n="hero.cta1">Get started</a>
+          <a class="btn ghost" href="https://github.com/superkekko/telegram-smart-notes" data-i18n="hero.cta2">View on GitHub</a>
+        </div>
+        <div class="meta">
+          <span data-i18n="hero.m1">Runs on your own server</span>
+          <span data-i18n="hero.m2">Docker in one command</span>
+          <span data-i18n="hero.m3">MIT licensed</span>
+        </div>
+      </div>
+
+      <div class="phone" aria-label="Example conversation">
+        <div class="phone-head">
+          <div class="avatar">S</div>
+          <div><b>Smart Assistant</b><small data-i18n="chat.status">bot</small></div>
+        </div>
+        <div class="chat">
+          <div class="msg out" data-i18n="chat.user">Water the plants every Monday morning until the end of January</div>
+          <div class="msg in">
+            <span data-i18n-html="chat.bot">✅ <b>Got it, all saved!</b><br><br><b>Water the plants</b>. 📅 Due: 2026-12-21 09:00 🔄 Recurrence: (Every week) until 2027-01-31</span>
+            <div class="kb"><span data-i18n="chat.done">✔️ Done</span><span data-i18n="chat.delete">🗑️ Delete</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features" class="alt">
+    <div class="wrap">
+      <h2 data-i18n="feat.title">Everything a reminder bot should do, nothing it shouldn't</h2>
+      <p class="sub" data-i18n="feat.sub">No forms, no date pickers. Your data stays in a SQLite file on your machine.</p>
+      <div class="grid">
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div><h3 data-i18n="f1.t">Natural language</h3><p data-i18n="f1.p">Say "call the bank tomorrow at 3pm" in any language. Task and deadline are extracted for you.</p></div>
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg></div><h3 data-i18n="f2.t">Smart recurrence</h3><p data-i18n="f2.p">Daily, weekly, monthly, yearly, with an optional end date. Miss a few days and a single tap brings it back on track, with no pile of old alerts.</p></div>
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg></div><h3 data-i18n="f3.t">Notifications and daily digest</h3><p data-i18n="f3.p">You're pinged at the deadline, and every morning at 09:00 you get a summary of what's still overdue.</p></div>
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M21.4 11.6l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg></div><h3 data-i18n="f4.t">Attachments</h3><p data-i18n="f4.p">Attach a photo or a document to a reminder and get it back when the time comes.</p></div>
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg></div><h3 data-i18n="f5.t">Web dashboard</h3><p data-i18n="f5.p">Open it right inside Telegram as a Mini App, or in the browser with a one-time code from /login.</p></div>
+        <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20"/></svg></div><h3 data-i18n="f6.t">Multi-language</h3><p data-i18n="f6.p">English and Italian included; add another language by copying a single JSON file. Time zone is configurable.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="examples">
+    <div class="wrap">
+      <h2 data-i18n="ex.title">What it understands</h2>
+      <p class="sub" data-i18n="ex.sub">A few examples of messages and what the bot makes of them.</p>
+      <div class="examples">
+        <div class="ex"><q data-i18n="ex1.q">Pay the car tax on March 5th</q><dl><dt data-i18n="l.task">Task</dt><dd data-i18n="ex1.t">Pay the car tax</dd><dt data-i18n="l.due">Due</dt><dd>2027-03-05 09:00</dd></dl></div>
+        <div class="ex"><q data-i18n="ex2.q">Take out the trash every Tuesday evening</q><dl><dt data-i18n="l.task">Task</dt><dd data-i18n="ex2.t">Take out the trash</dd><dt data-i18n="l.rec">Repeats</dt><dd data-i18n="ex2.r">weekly</dd></dl></div>
+        <div class="ex"><q data-i18n="ex3.q">Take the antibiotic every day for 10 days</q><dl><dt data-i18n="l.task">Task</dt><dd data-i18n="ex3.t">Take the antibiotic</dd><dt data-i18n="l.rec">Repeats</dt><dd data-i18n="ex3.r">daily, ending after 10 days</dd></dl></div>
+        <div class="ex"><q data-i18n="ex4.q">Renew the insurance every year on October 12th</q><dl><dt data-i18n="l.task">Task</dt><dd data-i18n="ex4.t">Renew the insurance</dd><dt data-i18n="l.rec">Repeats</dt><dd data-i18n="ex4.r">yearly</dd></dl></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt">
+    <div class="wrap">
+      <h2 data-i18n="how.title">How it works</h2>
+      <p class="sub" data-i18n="how.sub">Three moving parts, all in one container.</p>
+      <ol class="steps">
+        <li><h3 data-i18n="s1.t">You write</h3><p data-i18n="s1.p">Send a message to your bot, with a photo or file if you like.</p></li>
+        <li><h3 data-i18n="s2.t">Gemini understands</h3><p data-i18n="s2.p">The text is classified into task, deadline, recurrence and end date, then stored in SQLite.</p></li>
+        <li><h3 data-i18n="s3.t">It reminds you</h3><p data-i18n="s3.p">A scheduler checks every 5 minutes, notifies you, and sends the daily digest.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="start">
+    <div class="wrap">
+      <h2 data-i18n="start.title">Up and running in five minutes</h2>
+      <p class="sub" data-i18n="start.sub">You need Docker, a bot token from @BotFather and a Gemini API key.</p>
+      <div class="code" id="code"><button class="copy" type="button" id="copy" data-i18n="start.copy">Copy</button><span class="c"># 1. get the code</span>
+git clone https://github.com/superkekko/telegram-smart-notes
+cd telegram-smart-notes
+
+<span class="c"># 2. add your keys (bot token, Gemini key, your chat ID)</span>
+cp .env.example .env
+
+<span class="c"># 3. start it</span>
+docker compose up -d --build</div>
+      <p class="req"><span data-i18n="start.note">Then open your bot on Telegram and send</span> <code>/start</code>. <span data-i18n="start.note2">Set the language and time zone with</span> <code>BOT_LANGUAGE</code> <span data-i18n="start.and">and</span> <code>TZ</code> <span data-i18n="start.note3">in your</span> <code>.env</code>.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>MIT License · © 2026 Francesco</span>
+    <span><a href="https://github.com/superkekko/telegram-smart-notes">GitHub</a> · <a href="https://github.com/superkekko/telegram-smart-notes/issues" data-i18n="foot.issues">Report an issue</a></span>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var DICT = {
+    en: {
+      "nav.features": "Features", "nav.start": "Quick start",
+      "hero.eyebrow": "Open source · Self-hosted",
+      "hero.title": "Write a reminder the way you'd say it.",
+      "hero.lead": "A Telegram bot that turns plain messages into reminders. Google Gemini picks out the task, the deadline, the recurrence and even when it should stop. You just keep chatting.",
+      "hero.cta1": "Get started", "hero.cta2": "View on GitHub",
+      "hero.m1": "Runs on your own server", "hero.m2": "Docker in one command", "hero.m3": "MIT licensed",
+      "chat.status": "bot",
+      "chat.user": "Water the plants every Monday morning until the end of January",
+      "chat.bot": "✅ <b>Got it, all saved!</b><br><br><b>Water the plants</b>. 📅 Due: 2026-12-21 09:00 🔄 Recurrence: (Every week) until 2027-01-31",
+      "chat.done": "✔️ Done", "chat.delete": "🗑️ Delete",
+      "feat.title": "Everything a reminder bot should do, nothing it shouldn't",
+      "feat.sub": "No forms, no date pickers. Your data stays in a SQLite file on your machine.",
+      "f1.t": "Natural language", "f1.p": "Say \"call the bank tomorrow at 3pm\" in any language. Task and deadline are extracted for you.",
+      "f2.t": "Smart recurrence", "f2.p": "Daily, weekly, monthly, yearly, with an optional end date. Miss a few days and a single tap brings it back on track, with no pile of old alerts.",
+      "f3.t": "Notifications and daily digest", "f3.p": "You're pinged at the deadline, and every morning at 09:00 you get a summary of what's still overdue.",
+      "f4.t": "Attachments", "f4.p": "Attach a photo or a document to a reminder and get it back when the time comes.",
+      "f5.t": "Web dashboard", "f5.p": "Open it right inside Telegram as a Mini App, or in the browser with a one-time code from /login.",
+      "f6.t": "Multi-language", "f6.p": "English and Italian included; add another language by copying a single JSON file. Time zone is configurable.",
+      "ex.title": "What it understands", "ex.sub": "A few examples of messages and what the bot makes of them.",
+      "l.task": "Task", "l.due": "Due", "l.rec": "Repeats",
+      "ex1.q": "Pay the car tax on March 5th", "ex1.t": "Pay the car tax",
+      "ex2.q": "Take out the trash every Tuesday evening", "ex2.t": "Take out the trash", "ex2.r": "weekly",
+      "ex3.q": "Take the antibiotic every day for 10 days", "ex3.t": "Take the antibiotic", "ex3.r": "daily, ending after 10 days",
+      "ex4.q": "Renew the insurance every year on October 12th", "ex4.t": "Renew the insurance", "ex4.r": "yearly",
+      "how.title": "How it works", "how.sub": "Three moving parts, all in one container.",
+      "s1.t": "You write", "s1.p": "Send a message to your bot, with a photo or file if you like.",
+      "s2.t": "Gemini understands", "s2.p": "The text is classified into task, deadline, recurrence and end date, then stored in SQLite.",
+      "s3.t": "It reminds you", "s3.p": "A scheduler checks every 5 minutes, notifies you, and sends the daily digest.",
+      "start.title": "Up and running in five minutes",
+      "start.sub": "You need Docker, a bot token from @BotFather and a Gemini API key.",
+      "start.copy": "Copy", "start.copied": "Copied",
+      "start.note": "Then open your bot on Telegram and send", "start.note2": "Set the language and time zone with", "start.and": "and", "start.note3": "in your",
+      "foot.issues": "Report an issue"
+    },
+    it: {
+      "nav.features": "Funzionalità", "nav.start": "Avvio rapido",
+      "hero.eyebrow": "Open source · Self-hosted",
+      "hero.title": "Scrivi un promemoria come lo diresti a voce.",
+      "hero.lead": "Un bot Telegram che trasforma i messaggi in promemoria. Google Gemini capisce compito, scadenza, ricorrenza e perfino quando smettere. Tu continui semplicemente a scrivere.",
+      "hero.cta1": "Inizia ora", "hero.cta2": "Vedi su GitHub",
+      "hero.m1": "Gira sul tuo server", "hero.m2": "Docker con un comando", "hero.m3": "Licenza MIT",
+      "chat.status": "bot",
+      "chat.user": "Innaffiare le piante ogni lunedì mattina fino a fine gennaio",
+      "chat.bot": "✅ <b>Perfetto, ho memorizzato tutto!</b><br><br><b>Innaffiare le piante</b>. 📅 Scadenza: 21/12/2026 09:00 🔄 Ricorrenza: (Ogni settimana) fino al 31/01/2027",
+      "chat.done": "✔️ Fatto", "chat.delete": "🗑️ Cancella",
+      "feat.title": "Tutto quello che serve a un bot di promemoria, niente di più",
+      "feat.sub": "Niente moduli, niente selettori di date. I tuoi dati restano in un file SQLite sulla tua macchina.",
+      "f1.t": "Linguaggio naturale", "f1.p": "Scrivi \"chiama la banca domani alle 15\" in qualsiasi lingua. Compito e scadenza li estrae il bot.",
+      "f2.t": "Ricorrenze intelligenti", "f2.p": "Giornaliere, settimanali, mensili, annuali, con data di fine opzionale. Salti qualche giorno? Un tocco e torna in carreggiata, senza una pila di vecchie notifiche.",
+      "f3.t": "Notifiche e riepilogo giornaliero", "f3.p": "Ricevi la notifica alla scadenza e ogni mattina alle 09:00 il riepilogo di ciò che è ancora scaduto.",
+      "f4.t": "Allegati", "f4.p": "Allega una foto o un documento a un promemoria e te lo riceverai al momento giusto.",
+      "f5.t": "Dashboard web", "f5.p": "Aprila direttamente in Telegram come Mini App, o dal browser con un codice monouso da /login.",
+      "f6.t": "Multilingua", "f6.p": "Inglese e italiano inclusi; per aggiungere una lingua basta copiare un file JSON. Il fuso orario è configurabile.",
+      "ex.title": "Cosa capisce", "ex.sub": "Qualche esempio di messaggio e di come lo interpreta il bot.",
+      "l.task": "Compito", "l.due": "Scadenza", "l.rec": "Ripete",
+      "ex1.q": "Pagare il bollo auto il 5 marzo", "ex1.t": "Pagare il bollo auto",
+      "ex2.q": "Portare fuori la spazzatura ogni martedì sera", "ex2.t": "Portare fuori la spazzatura", "ex2.r": "settimanale",
+      "ex3.q": "Prendere l'antibiotico ogni giorno per 10 giorni", "ex3.t": "Prendere l'antibiotico", "ex3.r": "giornaliero, per 10 giorni",
+      "ex4.q": "Rinnovare l'assicurazione ogni anno il 12 ottobre", "ex4.t": "Rinnovare l'assicurazione", "ex4.r": "annuale",
+      "how.title": "Come funziona", "how.sub": "Tre ingranaggi, tutti in un unico container.",
+      "s1.t": "Scrivi", "s1.p": "Invia un messaggio al tuo bot, con una foto o un file se vuoi.",
+      "s2.t": "Gemini capisce", "s2.p": "Il testo viene classificato in compito, scadenza, ricorrenza e data di fine, poi salvato in SQLite.",
+      "s3.t": "Ti avvisa", "s3.p": "Uno scheduler controlla ogni 5 minuti, ti notifica e invia il riepilogo giornaliero.",
+      "start.title": "Pronto in cinque minuti",
+      "start.sub": "Servono Docker, il token di un bot da @BotFather e una API key di Gemini.",
+      "start.copy": "Copia", "start.copied": "Copiato",
+      "start.note": "Poi apri il tuo bot su Telegram e invia", "start.note2": "Imposta lingua e fuso orario con", "start.and": "e", "start.note3": "nel tuo",
+      "foot.issues": "Segnala un problema"
+    }
+  };
+
+  function readLang() {
+    try { var s = localStorage.getItem('lang'); if (s && DICT[s]) return s; } catch (e) {}
+    return (navigator.language || 'en').toLowerCase().indexOf('it') === 0 ? 'it' : 'en';
+  }
+
+  var current = 'en';
+  function apply(lang) {
+    current = lang;
+    var d = DICT[lang];
+    document.documentElement.lang = lang;
+    document.querySelectorAll('[data-i18n]').forEach(function (el) {
+      var v = d[el.getAttribute('data-i18n')]; if (v) el.textContent = v;
+    });
+    document.querySelectorAll('[data-i18n-html]').forEach(function (el) {
+      var v = d[el.getAttribute('data-i18n-html')]; if (v) el.innerHTML = v;
+    });
+    document.querySelectorAll('.lang button').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === lang));
+    });
+    try { localStorage.setItem('lang', lang); } catch (e) {}
+  }
+
+  document.querySelectorAll('.lang button').forEach(function (b) {
+    b.addEventListener('click', function () { apply(b.getAttribute('data-lang')); });
+  });
+
+  var copyBtn = document.getElementById('copy');
+  copyBtn.addEventListener('click', function () {
+    var text = document.getElementById('code').innerText.replace(/^(Copy|Copia|Copied|Copiato)\s*/, '').replace(/^#.*$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+    var done = function () {
+      copyBtn.textContent = DICT[current]['start.copied'];
+      setTimeout(function () { copyBtn.textContent = DICT[current]['start.copy']; }, 1600);
+    };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, function () {});
+  });
+
+  apply(readLang());
+})();
+</script>
+</body>
+</html>
